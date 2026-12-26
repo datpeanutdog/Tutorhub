@@ -1,6 +1,15 @@
-import { STARTER_SESSIONS } from '@/data/sessions';
+import { supabase } from '@/services/supabase';
 import type { TutorSession } from '@/types/tutoring';
 
 export async function fetchSessions(): Promise<TutorSession[]> {
-  return STARTER_SESSIONS;
+  const { data, error } = await supabase
+    .from('sessions')
+    .select('*')
+    .order('id', { ascending: true });
+
+  if (error) {
+    throw new Error(`Failed to fetch sessions: ${error.message}`);
+  }
+
+  return (data ?? []) as TutorSession[];
 }
