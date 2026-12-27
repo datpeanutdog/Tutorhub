@@ -1,6 +1,7 @@
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { TutorSession } from '@/types/tutoring';
+import type { TutorSession } from '@/types/tutoring';
+import { formatSessionDuration } from '../utils/sessionDuration';
 
 type Props = {
   session: TutorSession;
@@ -10,6 +11,8 @@ type Props = {
 };
 
 function SessionCardComponent({ session, booked, conflict, onPress }: Props) {
+  const duration = formatSessionDuration(session.start_time, session.end_time);
+
   return (
     <Pressable
       onPress={() => onPress(session.id)}
@@ -21,15 +24,19 @@ function SessionCardComponent({ session, booked, conflict, onPress }: Props) {
       <View style={styles.body}>
         <View style={styles.row}>
           <Text style={styles.title} numberOfLines={1}>{session.subject}</Text>
-          {booked && <Text style={styles.bookedBadge}>Booked</Text>}
-          {!booked && conflict && <Text style={styles.conflictBadge}>Conflict</Text>}
+          {conflict ? (
+            <Text style={styles.conflictBadge}>Conflict</Text>
+          ) : booked ? (
+            <Text style={styles.bookedBadge}>Booked</Text>
+          ) : null}
         </View>
         <Text style={styles.meta}>
-            {session.category} · {session.day} {session.start_time}
-            </Text>
-            <Text style={styles.desc} numberOfLines={2}>{session.description}</Text>
-            </View>
-            </Pressable>
+          {session.category} · {session.day} {session.start_time}–{session.end_time}
+          {duration ? ` · ${duration}` : ''}
+        </Text>
+        <Text style={styles.desc} numberOfLines={2}>{session.description}</Text>
+      </View>
+    </Pressable>
   );
 }
 

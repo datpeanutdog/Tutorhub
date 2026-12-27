@@ -6,6 +6,7 @@ import { useAuth } from '../context/authContext';
 import { useSessions } from '../hooks/useSessions';
 import type { RootStackParamList } from '../navigation/types';
 import { createBooking } from '../services/bookingApi';
+import { scheduleBookingReminder } from '../services/bookingReminders';
 
 type BookSessionScreenProps = NativeStackScreenProps<
   RootStackParamList,
@@ -42,7 +43,7 @@ export function BookSessionScreen({ route, navigation }: BookSessionScreenProps)
 
     try {
       setSubmitting(true);
-      await createBooking({
+      const booking = await createBooking({
         user_id: user.id,
         session_id: session.id,
         student_id: user.id,
@@ -51,7 +52,26 @@ export function BookSessionScreen({ route, navigation }: BookSessionScreenProps)
       await queryClient.invalidateQueries({
         queryKey: ['bookings', user.id],
       });
-      Alert.alert('Booked', 'Your session has been booked.', [
+
+      let successMessage = 'Your session has been booked.';
+      try {
+        const reminderResult = await scheduleBookingReminder(booking, session);
+        if (reminderResult === 'scheduled') {
+          successMessage += ' You will get a check-in reminder 15 minutes before it starts.';
+        } else if (reminderResult === 'permission-denied') {
+          successMessage += ' Notifications are off, so no reminder was scheduled.';
+        } else {
+          successMessage += ' Reminders are not supported on this device.';
+        }
+      } catch (reminderError: unknown) {
+        const reminderMessage =
+          reminderError instanceof Error
+            ? reminderError.message
+            : 'Could not schedule the reminder.';
+        successMessage += ` The booking is saved, but the reminder failed: ${reminderMessage}`;
+      }
+
+      Alert.alert('Booked', successMessage, [
         {
           text: 'OK',
           onPress: goToMyBookings,

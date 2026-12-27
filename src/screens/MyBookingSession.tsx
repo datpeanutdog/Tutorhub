@@ -1,16 +1,18 @@
-import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SessionCard } from '../components/Sessioncard';
 import { StatusView } from '../components/StatusView';
 import { useAuth } from '../context/authContext';
 import { useSessions } from '../hooks/useSessions';
 import type { AppTabParamList, RootStackParamList } from '../navigation/types';
-import { fetchMyBookings } from '../services/bookingApi';
-import type { TutorSession } from '../types/tutoring';
+import { deleteBooking, fetchMyBookings } from '../services/bookingApi';
+import { cancelBookingReminder } from '../services/bookingReminders';
+import { hasConflict } from '../utils/hasConflict';
+import type { Booking, TutorSession } from '../types/tutoring';
 
 type MyBookingsScreenProps = CompositeScreenProps<
   BottomTabScreenProps<AppTabParamList, 'MyBookings'>,
@@ -19,6 +21,10 @@ type MyBookingsScreenProps = CompositeScreenProps<
 
 export function MyBookingsScreen({ navigation }: MyBookingsScreenProps) {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [cancellingBookingId, setCancellingBookingId] = useState<number | null>(
+    null
+  );
   const {
     data: sessions,
     loading: sessionsLoading,
@@ -44,17 +50,76 @@ export function MyBookingsScreen({ navigation }: MyBookingsScreenProps) {
   );
   const loading = sessionsLoading || bookingsQuery.isLoading;
 
-  const bookedSessions = useMemo(
-    () => {
+  const bookedRows = useMemo(
+    (): Array<{ booking: Booking; session: TutorSession }> => {
       const sessionsById = new Map(
         sessions.map((session) => [session.id, session] as const)
       );
       return (bookingsQuery.data ?? [])
-        .map((booking) => sessionsById.get(booking.session_id))
-        .filter((session): session is TutorSession => session !== undefined);
+        .flatMap((booking) => {
+          const session = sessionsById.get(booking.session_id);
+          return session ? [{ booking, session }] : [];
+        });
     },
     [sessions, bookingsQuery.data]
   );
+  const bookedSessions = bookedRows.map((row) => row.session);
+
+  async function handleCancelBooking(bookingId: number) {
+    if (!user) {
+      Alert.alert('Sign in required', 'Please sign in to cancel a booking.');
+      return;
+    }
+
+    try {
+      setCancellingBookingId(bookingId);
+      await deleteBooking(bookingId, user.id);
+
+      let reminderWarning: string | null = null;
+      try {
+        await cancelBookingReminder(bookingId);
+      } catch (reminderError: unknown) {
+        reminderWarning =
+          reminderError instanceof Error
+            ? reminderError.message
+            : 'Could not cancel the scheduled reminder.';
+      }
+
+      await queryClient.invalidateQueries({
+        queryKey: ['bookings', user.id],
+      });
+
+      Alert.alert(
+        'Booking canceled',
+        reminderWarning
+          ? `Your booking was canceled, but its reminder could not be canceled: ${reminderWarning}`
+          : 'Your booking was canceled.'
+      );
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Could not cancel this booking.';
+      Alert.alert('Cancel failed', message);
+    } finally {
+      setCancellingBookingId(null);
+    }
+  }
+
+  function confirmCancelBooking(bookingId: number) {
+    Alert.alert(
+      'Cancel booking?',
+      'This will remove the session from My Bookings.',
+      [
+        { text: 'Keep booking', style: 'cancel' },
+        {
+          text: 'Cancel booking',
+          style: 'destructive',
+          onPress: () => {
+            void handleCancelBooking(bookingId);
+          },
+        },
+      ]
+    );
+  }
 
   if (loading || error) {
     return (
@@ -77,7 +142,7 @@ export function MyBookingsScreen({ navigation }: MyBookingsScreenProps) {
         Your booked tutoring sessions will appear here.
       </Text>
 
-      {bookedSessions.length === 0 ? (
+      {bookedRows.length === 0 ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyTitle}>No sessions booked yet</Text>
           <Pressable
@@ -89,16 +154,43 @@ export function MyBookingsScreen({ navigation }: MyBookingsScreenProps) {
         </View>
       ) : (
         <View style={styles.list}>
-          {bookedSessions.map((session: any) => (
-            <SessionCard
-              key={session.id}
-              session={session}
-              booked
-              onPress={(sessionId) =>
-                navigation.navigate('SessionDetails', { sessionId })
-              }
-            />
-          ))}
+          {bookedRows.map(({ booking, session }) => {
+            const conflict = hasConflict(session, bookedSessions);
+
+            return (
+              <View key={booking.id} style={styles.bookingItem}>
+                <SessionCard
+                  session={session}
+                  booked
+                  conflict={Boolean(conflict)}
+                  onPress={(sessionId) =>
+                    navigation.navigate('SessionDetails', { sessionId })
+                  }
+                />
+                {conflict && (
+                  <Text style={styles.conflictText}>
+                    Conflicts with {conflict.subject}: {conflict.day}{' '}
+                    {conflict.start_time}–{conflict.end_time}
+                  </Text>
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={cancellingBookingId === booking.id}
+                  onPress={() => confirmCancelBooking(booking.id)}
+                  style={[
+                    styles.cancelButton,
+                    cancellingBookingId === booking.id && styles.disabledButton,
+                  ]}
+                >
+                  <Text style={styles.cancelButtonText}>
+                    {cancellingBookingId === booking.id
+                      ? 'Canceling...'
+                      : 'Cancel booking'}
+                  </Text>
+                </Pressable>
+              </View>
+            );
+          })}
         </View>
       )}
     </ScrollView>
@@ -111,6 +203,22 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '700', color: '#111827' },
   subtitle: { fontSize: 14, color: '#6b7280', marginBottom: 8 },
   list: { gap: 12 },
+  bookingItem: { gap: 4 },
+  conflictText: {
+    color: '#b91c1c',
+    fontSize: 13,
+    marginBottom: 8,
+  },
+  cancelButton: {
+    alignSelf: 'flex-start',
+    borderColor: '#b91c1c',
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  disabledButton: { opacity: 0.6 },
+  cancelButtonText: { color: '#b91c1c', fontSize: 14, fontWeight: '600' },
   emptyCard: {
     marginTop: 16,
     backgroundColor: '#ffffff',

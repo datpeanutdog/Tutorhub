@@ -28,11 +28,20 @@ export async function createBooking(payload: {
   return data as Booking;
 }
 
-export async function deleteBooking(bookingId: number): Promise<void> {
-  const { error } = await supabase
+export async function deleteBooking(
+  bookingId: number,
+  userId: string
+): Promise<void> {
+  const { data, error } = await supabase
     .from('bookings')
     .delete()
-    .eq('id', bookingId);
+    .eq('id', bookingId)
+    .eq('user_id', userId)
+    .select('id')
+    .maybeSingle();
 
   if (error) throw error;
+  if (!data) {
+    throw new Error('Booking not found or you do not have permission to cancel it.');
+  }
 }
