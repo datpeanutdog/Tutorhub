@@ -1,13 +1,5 @@
 import { supabase } from '@/services/supabase';
-
-export type Booking = {
-  id: number;
-  user_id: string;
-  session_id: number;
-  notes?: string | null;
-  checked_in?: boolean;
-  created_at?: string;
-};
+import type { Booking } from '@/types/tutoring';
 
 export async function fetchMyBookings(userId: string): Promise<Booking[]> {
   const { data, error } = await supabase
@@ -23,7 +15,8 @@ export async function fetchMyBookings(userId: string): Promise<Booking[]> {
 export async function createBooking(payload: {
   user_id: string;
   session_id: number;
-  notes?: string;
+  student_id: string;
+  topic: string;
 }): Promise<Booking> {
   const { data, error } = await supabase
     .from('bookings')

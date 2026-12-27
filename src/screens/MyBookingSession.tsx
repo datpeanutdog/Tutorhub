@@ -1,12 +1,16 @@
 import { useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SessionCard } from '../components/Sessioncard';
 import { StatusView } from '../components/StatusView';
+import { useAuth } from '../context/authContext';
 import { useSessions } from '../hooks/useSessions';
 import type { AppTabParamList, RootStackParamList } from '../navigation/types';
+import { fetchMyBookings } from '../services/bookingApi';
+import type { TutorSession } from '../types/tutoring';
 
 type MyBookingsScreenProps = CompositeScreenProps<
   BottomTabScreenProps<AppTabParamList, 'MyBookings'>,
@@ -14,14 +18,42 @@ type MyBookingsScreenProps = CompositeScreenProps<
 >;
 
 export function MyBookingsScreen({ navigation }: MyBookingsScreenProps) {
-  const { data: sessions, loading, error, refetch } = useSessions();
+  const { user } = useAuth();
+  const {
+    data: sessions,
+    loading: sessionsLoading,
+    error: sessionsError,
+    refetch: refetchSessions,
+  } = useSessions();
+  const bookingsQuery = useQuery({
+    queryKey: ['bookings', user?.id],
+    queryFn: () => {
+      if (!user) {
+        throw new Error('Sign in to view your bookings.');
+      }
+      return fetchMyBookings(user.id);
+    },
+    enabled: Boolean(user),
+  });
+  const error = sessionsError ?? (
+    bookingsQuery.error instanceof Error
+      ? bookingsQuery.error.message
+      : bookingsQuery.error
+        ? 'Could not load your bookings.'
+        : null
+  );
+  const loading = sessionsLoading || bookingsQuery.isLoading;
 
   const bookedSessions = useMemo(
-    () =>
-      Array.isArray(sessions)
-        ? sessions.filter((item: any) => Boolean(item?.booked || item?.is_booked))
-        : [],
-    [sessions]
+    () => {
+      const sessionsById = new Map(
+        sessions.map((session) => [session.id, session] as const)
+      );
+      return (bookingsQuery.data ?? [])
+        .map((booking) => sessionsById.get(booking.session_id))
+        .filter((session): session is TutorSession => session !== undefined);
+    },
+    [sessions, bookingsQuery.data]
   );
 
   if (loading || error) {
@@ -30,9 +62,9 @@ export function MyBookingsScreen({ navigation }: MyBookingsScreenProps) {
         loading={loading}
         error={error}
         empty={false}
-        emptyMessage="No booked sessions yet."
         onRetry={() => {
-          void refetch();
+          void refetchSessions();
+          void bookingsQuery.refetch();
         }}
       />
     );
@@ -76,7 +108,6 @@ export function MyBookingsScreen({ navigation }: MyBookingsScreenProps) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f9fafb' },
   content: { padding: 24, gap: 8, flexGrow: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
   title: { fontSize: 20, fontWeight: '700', color: '#111827' },
   subtitle: { fontSize: 14, color: '#6b7280', marginBottom: 8 },
   list: { gap: 12 },

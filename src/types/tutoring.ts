@@ -19,9 +19,9 @@ export type TutorSession = {
 
 export type Booking = {
     id: number;
-    user_id: number;
+    user_id: string;
     session_id: number;
-    student_id: number;
+    student_id: string;
     topic: string;
     checked_in: boolean;
     created_at: string;

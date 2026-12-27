@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useAuth } from '../context/authContext';
 import { useSessions } from '../hooks/useSessions';
 import type { RootStackParamList } from '../navigation/types';
+import { createBooking } from '../services/bookingApi';
 
 type BookSessionScreenProps = NativeStackScreenProps<
   RootStackParamList,
@@ -11,15 +14,14 @@ type BookSessionScreenProps = NativeStackScreenProps<
 
 export function BookSessionScreen({ route, navigation }: BookSessionScreenProps) {
   const { sessionId } = route.params;
-  const { data: sessions, refetch } = useSessions();
-  const [notes, setNotes] = useState('');
+  const { data: sessions } = useSessions();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [topic, setTopic] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const session = useMemo(
-    () =>
-      Array.isArray(sessions)
-        ? sessions.find((item: any) => String(item.id) === String(sessionId))
-        : undefined,
+    () => sessions.find((item) => item.id === sessionId),
     [sessions, sessionId]
   );
 
@@ -28,15 +30,37 @@ export function BookSessionScreen({ route, navigation }: BookSessionScreenProps)
   }
 
   async function handleConfirm() {
+    if (!user) {
+      Alert.alert('Sign in required', 'Please sign in before booking a session.');
+      return;
+    }
+
+    if (!session) {
+      Alert.alert('Session unavailable', 'This session could not be found.');
+      return;
+    }
+
     try {
       setSubmitting(true);
-      await refetch();
+      await createBooking({
+        user_id: user.id,
+        session_id: session.id,
+        student_id: user.id,
+        topic: topic.trim() || session.subject,
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['bookings', user.id],
+      });
       Alert.alert('Booked', 'Your session has been booked.', [
         {
           text: 'OK',
           onPress: goToMyBookings,
         },
       ]);
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Could not save your booking.';
+      Alert.alert('Booking failed', message);
     } finally {
       setSubmitting(false);
     }
@@ -52,9 +76,9 @@ export function BookSessionScreen({ route, navigation }: BookSessionScreenProps)
       ) : null}
       <TextInput
         style={styles.input}
-        placeholder="Notes (optional)"
-        value={notes}
-        onChangeText={setNotes}
+        placeholder="Topic (optional)"
+        value={topic}
+        onChangeText={setTopic}
         editable={!submitting}
       />
       <Pressable
