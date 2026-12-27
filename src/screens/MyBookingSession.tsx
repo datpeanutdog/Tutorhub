@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
@@ -10,7 +10,10 @@ import { useAuth } from '../context/authContext';
 import { useSessions } from '../hooks/useSessions';
 import type { AppTabParamList, RootStackParamList } from '../navigation/types';
 import { deleteBooking, fetchMyBookings } from '../services/bookingApi';
-import { cancelBookingReminder } from '../services/bookingReminders';
+import {
+  cancelBookingReminder,
+  ensureBookingReminder,
+} from '../services/bookingReminders';
 import { hasConflict } from '../utils/hasConflict';
 import type { Booking, TutorSession } from '../types/tutoring';
 
@@ -25,6 +28,8 @@ export function MyBookingsScreen({ navigation }: MyBookingsScreenProps) {
   const [cancellingBookingId, setCancellingBookingId] = useState<number | null>(
     null
   );
+  const [reminderNotice, setReminderNotice] = useState<string | null>(null);
+  const reminderSyncKeyRef = useRef('');
   const {
     data: sessions,
     loading: sessionsLoading,
@@ -64,6 +69,62 @@ export function MyBookingsScreen({ navigation }: MyBookingsScreenProps) {
     [sessions, bookingsQuery.data]
   );
   const bookedSessions = bookedRows.map((row) => row.session);
+  const userId = user?.id;
+  const reminderSyncKey = `${userId ?? ''}:${(bookingsQuery.data ?? [])
+    .map((booking) => booking.id)
+    .join(',')}`;
+
+  useEffect(() => {
+    if (!userId || loading || error || !bookingsQuery.data?.length) return;
+    if (reminderSyncKeyRef.current === reminderSyncKey) return;
+
+    reminderSyncKeyRef.current = reminderSyncKey;
+    let active = true;
+    const sessionsById = new Map(
+      sessions.map((session) => [session.id, session] as const)
+    );
+
+    async function syncReminders() {
+      try {
+        for (const booking of bookingsQuery.data ?? []) {
+          const session = sessionsById.get(booking.session_id);
+          if (!session) continue;
+
+          const result = await ensureBookingReminder(booking, session);
+          if (!active) return;
+          if (result === 'permission-denied') {
+            setReminderNotice(
+              'Enable notifications to receive check-in reminders 15 minutes before sessions.'
+            );
+            return;
+          }
+          if (result === 'unsupported') {
+            setReminderNotice('Check-in reminders are not supported on this device.');
+            return;
+          }
+        }
+      } catch (reminderError: unknown) {
+        if (!active) return;
+        const message =
+          reminderError instanceof Error
+            ? reminderError.message
+            : 'Could not schedule check-in reminders.';
+        setReminderNotice(`A check-in reminder could not be scheduled: ${message}`);
+      }
+    }
+
+    void syncReminders();
+    return () => {
+      active = false;
+    };
+  }, [
+    bookingsQuery.data,
+    error,
+    loading,
+    reminderSyncKey,
+    sessions,
+    userId,
+  ]);
 
   async function handleCancelBooking(bookingId: number) {
     if (!user) {
@@ -141,6 +202,9 @@ export function MyBookingsScreen({ navigation }: MyBookingsScreenProps) {
       <Text style={styles.subtitle}>
         Your booked tutoring sessions will appear here.
       </Text>
+      {reminderNotice && (
+        <Text style={styles.reminderNotice}>{reminderNotice}</Text>
+      )}
 
       {bookedRows.length === 0 ? (
         <View style={styles.emptyCard}>
@@ -202,6 +266,7 @@ const styles = StyleSheet.create({
   content: { padding: 24, gap: 8, flexGrow: 1 },
   title: { fontSize: 20, fontWeight: '700', color: '#111827' },
   subtitle: { fontSize: 14, color: '#6b7280', marginBottom: 8 },
+  reminderNotice: { color: '#92400e', fontSize: 13, marginBottom: 8 },
   list: { gap: 12 },
   bookingItem: { gap: 4 },
   conflictText: {

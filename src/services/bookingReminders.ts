@@ -78,6 +78,22 @@ export async function scheduleBookingReminder(
   return 'scheduled';
 }
 
+export async function ensureBookingReminder(
+  booking: Booking,
+  session: TutorSession
+): Promise<ReminderResult> {
+  if (Platform.OS !== 'ios' && Platform.OS !== 'android') return 'unsupported';
+
+  const notifications = await Notifications.getAllScheduledNotificationsAsync();
+  const alreadyScheduled = notifications.some(
+    (notification) =>
+      String(notification.content.data?.bookingId) === String(booking.id)
+  );
+  if (alreadyScheduled) return 'scheduled';
+
+  return scheduleBookingReminder(booking, session);
+}
+
 export async function cancelBookingReminder(bookingId: number): Promise<void> {
   if (Platform.OS !== 'ios' && Platform.OS !== 'android') return;
 
