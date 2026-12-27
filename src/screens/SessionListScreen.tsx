@@ -46,6 +46,7 @@ export function SessionListScreen({ navigation }: SessionListScreenProps) {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={categoriesScrollStyle}
         contentContainerStyle={styles.categories}
       >
         {categories.map((item) => {
@@ -101,6 +102,11 @@ export function SessionListScreen({ navigation }: SessionListScreenProps) {
   );
 }
 
+const categoriesScrollStyle = {
+  flexGrow: 0,
+  marginBottom: 12,
+};
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -126,6 +132,8 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   categories: {
+    alignItems: 'center',
+    flexDirection: 'row',
     gap: 8,
     paddingHorizontal: 16,
     paddingBottom: 12,
@@ -154,6 +162,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sessionList: {
+    gap: 12,
     padding: 16,
     paddingTop: 4,
   },
