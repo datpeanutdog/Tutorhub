@@ -24,13 +24,7 @@ export function BookSessionScreen({ route, navigation }: BookSessionScreenProps)
   );
 
   function goToMyBookings() {
-    const nav = navigation as any;
-    const parent = nav.getParent?.();
-    if (parent) {
-      parent.navigate('MainTabs', { screen: 'MyBookings' });
-      return;
-    }
-    nav.navigate('MainTabs', { screen: 'MyBookings' });
+    navigation.navigate('Tabs', { screen: 'MyBookings' });
   }
 
   async function handleConfirm() {
