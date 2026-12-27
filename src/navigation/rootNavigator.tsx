@@ -2,23 +2,23 @@ import { ActivityIndicator, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { useAuth } from '@/context/authContext';
-import {
+import { useAuth } from '../context/authContext';
+import type {
+  AppTabParamList,
   AuthStackParamList,
   RootStackParamList,
-  TabParamList,
-} from '@/navigation/types';
-import { LoginScreen } from '@/screens/LoginScreen';
-import { RegisterScreen } from '@/screens/RegisterScreen';
-import { SessionListScreen } from '@/screens/SessionListScreen';
-import { MyBookingsScreen } from '@/screens/MyBookingsScreen';
-import { ProfileScreen } from '@/screens/ProfileScreen';
-import { SessionDetailsScreen } from '@/screens/SessionDetailsScreen';
-import { BookSessionScreen } from '@/screens/BookSessionScreen';
+} from './types';
+import { LoginScreen } from '../screens/LoginScreen';
+import { RegisterScreen } from '../screens/RegisterScreen';
+import { SessionListScreen } from '../screens/SessionListScreen';
+import { MyBookingsScreen } from '../screens/MyBookingSession';
+import { ProfileScreen } from '../screens/ProfileScreen';
+import { SessionDetailsScreen } from '../screens/SessionDetailScreen';
+import { BookSessionScreen } from '../screens/BookSessionScreen';
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const RootStack = createNativeStackNavigator<RootStackParamList>();
-const Tab = createBottomTabNavigator<TabParamList>();
+const Tab = createBottomTabNavigator<AppTabParamList>();
 
 function AuthNavigator() {
   return (
